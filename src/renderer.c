@@ -522,7 +522,7 @@ static int temp_color(const temp_t *t, int32_t v)
 
 static int load_color(unsigned pm)
 {
-    return pm < 600 ? C_CPU : pm < 850 ? C_WARN : C_HOT;
+    return pm < 600 ? C_CPU_BAR : pm < 850 ? C_WARN : C_HOT;
 }
 
 static void row_cpu_hdr(const app_t *a, int w)
@@ -861,7 +861,7 @@ static void row_gpu_mem(const app_t *a, int idx, int w)
     int bw = w - 5 - rw;
     if (bw >= 4) {
         unsigned pm = d->has_mem ? (unsigned)(d->vram_used * 1000 / d->vram_total) : 0;
-        draw_bar(bw, pm, C_GPU);
+        draw_bar(bw, pm, C_VRAM);
     }
     lb_pad(start + w - rw);
     lb_text(r, C_TEXT);
@@ -1067,13 +1067,13 @@ static void draw_row(const app_t *a, const row_t *r, int w)
         break;
     case RW_CPU_HDR: row_cpu_hdr(a, w); break;
     case RW_CPU_BAR:
-        draw_bar(w, a->cpu.hist.count ? a->cpu.all.pm : 0, C_CPU);
+        draw_bar(w, a->cpu.hist.count ? a->cpu.all.pm : 0, C_CPU_BAR);
         break;
     case RW_CPU_GRAPH: draw_graph(&a->cpu.hist, w, r->sub, r->h, 1000, C_CPU); break;
     case RW_CORES: row_cores(a, r->arg, w); break;
     case RW_TEMP: row_temp(a, w); break;
     case RW_MEM_HDR: row_mem_hdr(a, w); break;
-    case RW_MEM_BAR: draw_bar(w, a->mem.ok ? a->mem.pm : 0, C_RAM); break;
+    case RW_MEM_BAR: draw_bar(w, a->mem.ok ? a->mem.pm : 0, C_RAM_BAR); break;
     case RW_MEM_GRAPH: draw_graph(&a->mem.hist, w, r->sub, r->h, 1000, C_RAM); break;
     case RW_NET_HDR: row_net_hdr(a, w); break;
     case RW_DL_HDR: row_rate_hdr(a, w, 0); break;
@@ -1099,7 +1099,7 @@ static void draw_row(const app_t *a, const row_t *r, int w)
     case RW_GPU_HDR: row_gpu_hdr(a, r->arg, w); break;
     case RW_GPU_BAR: {
         const gpu_dev_t *d = &a->gpu.d[r->arg];
-        draw_bar(w, d->has_util ? d->util_pm : 0, C_GPU);
+        draw_bar(w, d->has_util ? d->util_pm : 0, C_GPU_BAR);
         break;
     }
     case RW_GPU_GRAPH: draw_graph(&a->gpu.d[r->arg].hist, w, r->sub, r->h, 1000, C_GPU); break;

@@ -189,7 +189,10 @@ Solarized) and hand-picked for the rest. A plain nearest-colour search would
 turn Solarized red into orange and give gruvbox CPU and download the same
 colour; a test checks that the colours that carry meaning (good / warm /
 hot, download / upload, CPU / RAM / network) stay apart in every theme.
-The 16 basic colours, which terminals redefine, are not used. 16-colour
+Bars have a colour of their own, different from the graph of the same
+section (in the GPU section, utilisation bar, graph and VRAM bar all
+differ), so that a bar and the graph below it do not run together. The 16
+basic colours, which terminals redefine, are not used. 16-colour
 terminals keep their own palette, so there the themes only differ for
 `mono` and `light`.
 `NO_COLOR`, `TERM=dumb` and `--no-colors` turn colours off altogether.

@@ -1745,7 +1745,11 @@ static void test_theme(void)
      * has its own colours; mono separates only by brightness */
     static const int pairs[][2] = {{C_GOOD, C_WARN}, {C_WARN, C_HOT}, {C_GOOD, C_HOT}, {C_DL, C_UL},
                                    {C_CPU, C_DL},    {C_CPU, C_RAM}, {C_DISK, C_GPU}, {C_TEXT, C_DIM},
-                                   {C_CPU, C_EMPTY}, {C_DIM, C_EMPTY}};
+                                   {C_CPU, C_EMPTY}, {C_DIM, C_EMPTY},
+                                   /* a bar and the graph next to it */
+                                   {C_CPU, C_CPU_BAR}, {C_RAM, C_RAM_BAR}, {C_GPU, C_GPU_BAR},
+                                   {C_GPU, C_VRAM}, {C_GPU_BAR, C_VRAM}, {C_CPU_BAR, C_EMPTY},
+                                   {C_RAM_BAR, C_EMPTY}, {C_GPU_BAR, C_EMPTY}, {C_VRAM, C_EMPTY}};
     int same = 0;
     for (int t = 0; t < theme_count(); t++)
         for (int m = CM_256; m <= CM_TRUE; m++)

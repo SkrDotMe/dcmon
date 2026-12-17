@@ -20,12 +20,14 @@ typedef struct {
     uint64_t total, used, avail, freeb;  /* bytes; avail = for unprivileged users */
     uint16_t pm;                         /* used / (used + avail), like df        */
     uint8_t  state, slow, hide, bindroot, waiting;
+    uint8_t  ro;                         /* the filesystem itself is read-only    */
     int      err;
 } disk_t;
 
 typedef struct {
     char *root, *mnt, *fstype, *source;
     unsigned major, minor;
+    int      ro;  /* from the superblock options, not the per-mount ones */
 } mi_ent_t;
 
 typedef struct {

@@ -213,7 +213,9 @@ An alert is active while
 * the CPU temperature is at or above its hot threshold,
 * a visible GPU is at or above its hot temperature,
 * memory use is at or above 90 %, or
-* a shown filesystem is at or above 95 % full.
+* a shown filesystem is at or above 95 % full. Read-only filesystems, such
+  as disk images, are always full and do not raise an alert. A read-only
+  mount of a writable filesystem still does.
 
 With `alert = flash` (the default) the top border lists the active alerts,
 for example `! CPU 96°C, RAM 92%`, and its highlight alternates with every
@@ -517,7 +519,7 @@ are built once when the theme or mode changes.
 make test
 ```
 
-`tests/test.c` contains 958 checks and runs under AddressSanitizer,
+`tests/test.c` contains 972 checks and runs under AddressSanitizer,
 LeakSanitizer and UndefinedBehaviorSanitizer. Each module reads a fixture
 tree of `/proc` and `/sys` files generated in a temporary directory, so
 results do not depend on the host. The suite covers:

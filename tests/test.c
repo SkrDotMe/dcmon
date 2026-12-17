@@ -466,9 +466,22 @@ static void test_disk(void)
     CHECK_STR(e.fstype, "ext3");
     CHECK_STR(e.source, "/dev/root");
     CHECK(e.major == 98 && e.minor == 0);
+    CHECK(!e.ro);
     char l2[] = "22 1 0:21 / /proc rw,nosuid - proc proc rw";
     CHECK(disk_parse_mountinfo_line(l2, &e) == 0);
     CHECK_STR(e.fstype, "proc");
+    CHECK(!e.ro);
+    /* read-only comes from the superblock options, not from the mount's */
+    char r1[] = "80 85 8:16 /h /usr/src/h ro,relatime - ext4 /dev/sdb ro";
+    CHECK(disk_parse_mountinfo_line(r1, &e) == 0 && e.ro);
+    char r2[] = "81 85 8:16 / /img ro - erofs /dev/sdb ro,user_xattr";
+    CHECK(disk_parse_mountinfo_line(r2, &e) == 0 && e.ro);
+    char r3[] = "82 85 8:17 / /bind ro,relatime - ext4 /dev/sdc rw";
+    CHECK(disk_parse_mountinfo_line(r3, &e) == 0 && !e.ro);
+    char r4[] = "83 85 8:17 / /x rw - ext4 /dev/sdc root=1";
+    CHECK(disk_parse_mountinfo_line(r4, &e) == 0 && !e.ro);
+    char r5[] = "84 85 8:17 / /x rw - ext4 /dev/sdc";
+    CHECK(disk_parse_mountinfo_line(r5, &e) == 0 && !e.ro);
     char l3[] = "1 2 3:4 / /x rw no-separator-here";
     CHECK(disk_parse_mountinfo_line(l3, &e) == -1);
     char l4[] = "";
@@ -551,6 +564,21 @@ static void test_disk(void)
             disk_on_pipe(&ds);
     }
     CHECK(ds.d[1].state == DS_OK && ds.d[1].total > 0);
+    disk_free(&ds);
+
+    /* the read-only flag reaches both kinds of list and follows a remount */
+    fx_write("/proc/self/mountinfo", "25 1 8:1 / / rw - ext4 /dev/sda1 rw\n"
+                                     "26 25 8:2 / /tmp ro - ext4 /dev/sda2 ro\n");
+    CHECK(disk_init(&ds, NULL, 0, 0) == 0);
+    CHECK(ds.n == 2 && !ds.d[0].ro && ds.d[1].ro);
+    disk_free(&ds);
+    const char *ro_only[] = {"/tmp", "/"};
+    CHECK(disk_init(&ds, ro_only, 2, 0) == 0);
+    CHECK(ds.n == 2 && ds.d[0].ro && !ds.d[1].ro);
+    fx_write("/proc/self/mountinfo", "25 1 8:1 / / rw - ext4 /dev/sda1 rw\n"
+                                     "26 25 8:2 / /tmp rw - ext4 /dev/sda2 rw\n");
+    disk_discover(&ds);
+    CHECK(ds.n == 2 && !ds.d[0].ro);
     disk_free(&ds);
 
     /* missing mountinfo */
@@ -1829,6 +1857,11 @@ static void test_alert(void)
     CHECK(alert_eval(a) == ALERT_DISK);
     snprintf(want, sizeof want, "%.24s 99%%", d->mnt);
     CHECK(strstr(a->alert, want) != NULL);
+    d->ro = 1; /* a read-only image is always full: no alert */
+    alert_eval(a);
+    CHECK(a->alerts == ALERT_MEM);
+    d->ro = 0;
+    CHECK(alert_eval(a) == ALERT_DISK);
     d->state = DS_TIMEOUT; /* stale numbers do not alert */
     alert_eval(a);
     CHECK(a->alerts == ALERT_MEM);

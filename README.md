@@ -13,29 +13,6 @@ memory or bandwidth.
 
 ![dcmon main view: CPU, RAM, GPU, network and disk sections with bars and graphs](docs/main.png)
 
-The same in text form (narrow terminal, illustrative values, shortened):
-
-```
-┌─ dcmon ─ build-box ─────────────────────────── up 3d 4h, 412 tasks, 1000 ms ─┐
-│ CPU  12 threads               load 0.34 0.11 0.04  3.42 GHz  47.2°C    8.7% │
-│ ████████▎░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ │
-│                                                              ▂▃▅▇█▆▄▂▂▂▂▂▂ │
-│  0 ░░░░░░░░░░   0% 4.2G   1 ██████████ 100% 4.6G   2 ▏░░░░░░░░░   2% 800M │
-│ RAM                         avail 22.2 GiB  661 MiB / 22.9 GiB         2.8% │
-│ ██▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ │
-│ GPU  NVIDIA GeForce RTX 3060 Ti      210 MHz  fan 31%  21 / 176 W  37.0°C  0.0% │
-│ VRAM ███████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  1.34 GiB / 8.00 GiB │
-│ NETWORK  eth0  up  10 Gb/s                                   default route │
-│ ↓ DOWNLOAD                                      scale 2.00 MiB/s  1.21 MiB/s │
-│ ↑ UPLOAD                                        scale 10.0 KiB/s  3.40 KiB/s │
-│ DISK I/O  nvme0n1                   scale 64.0 MiB/s  R 12.4 MiB/s  W 1.20 MiB/s │
-│                                                              ▁▁▃▇█▅▂▁ │
-│ DISK USAGE                                                 3 filesystems │
-│ /  ext4                       free 949 GiB  6.44 GiB / 1006 GiB          1% │
-│ ▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ │
-└─ q quit +/- speed h help i info b battery n net c cores d disks t temp g gpu ┘
-```
-
 * **No dependencies:** only libc, `/proc`, `/sys` and system calls. No
   ncurses, no libsensors, and no helper processes (`top`, `df`, `ip`,
   `sensors`, `nvidia-smi`, …). NVIDIA's NVML library is loaded at run time

@@ -11,7 +11,9 @@ themes can be switched with one key, and alerts flag hot sensors and full
 memory or disks. It is built to run all day over SSH with almost no CPU,
 memory or bandwidth.
 
-Example layout (illustrative values, shortened):
+![dcmon main view: CPU, RAM, GPU, network and disk sections with bars and graphs](docs/main.png)
+
+The same in text form (narrow terminal, illustrative values, shortened):
 
 ```
 ┌─ dcmon ─ build-box ─────────────────────────── up 3d 4h, 412 tasks, 1000 ms ─┐
@@ -177,6 +179,10 @@ dcmon --stream --count 60 --no-gpu | jq -s 'map(.cpu.usage_pct) | max'
 | `mono` | greys only; levels are told apart by brightness and bold |
 | `light` | darker colours for terminals with a light background |
 
+| `nord` | `gruvbox` |
+|---|---|
+| ![dcmon with the nord theme](docs/nord.png) | ![dcmon with the gruvbox theme](docs/gruvbox.png) |
+
 `s` switches to the next theme and `S` to the previous one. The choice is
 shown for 3 s in the top border and saved to the configuration file.
 `--theme NAME` or `theme = NAME` selects one at start-up.
@@ -327,6 +333,8 @@ be counted twice. Disks that have never done any I/O are hidden.
   flat), and one row per disk when there is more than one.
 
 ### Views: system information and battery
+
+![dcmon system information view](docs/info.png)
 
 **`i`, system information:** a fastfetch-style summary: user and host,
 distribution, hardware model, kernel, virtualisation (WSL, Docker or Podman
@@ -735,6 +743,7 @@ tests/bench.sh      benchmark helper (not used at runtime)
 tests/sccount.c     ptrace-based syscall counter for the benchmark (all threads)
 tests/fake_nvml.c   stand-in libnvidia-ml.so for the GPU tests
 tests/lsan.supp     LeakSanitizer suppressions for NVIDIA's libraries
+docs/               screenshots used in this README
 ```
 
 ## License

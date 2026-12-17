@@ -17,7 +17,7 @@ memory or bandwidth.
   ncurses, no libsensors, and no helper processes (`top`, `df`, `ip`,
   `sensors`, `nvidia-smi`, …). NVIDIA's NVML library is loaded at run time
   only when it is installed. It is not needed to build or run dcmon.
-* **Small:** the stripped release binary is about 98 KiB (x86-64, gcc 15).
+* **Small:** the stripped release binary is about 106 KiB (x86-64, gcc 15).
   Its only shared library is libc. Without the GPU section, peak memory is
   about 3.6 MiB. Loading NVIDIA's NVML raises it to about 27 MiB; see the
   benchmark section.
@@ -660,7 +660,7 @@ Linux driver uses a different path, so measure it with
 If you don't need the GPU, run `--no-gpu`. The library is then not loaded
 at all. The `g` key only stops the queries; the library stays loaded.
 
-**Executable:** 108,680 bytes stripped (text 95,937, data 4,556); 1.1 was
+**Executable:** 108,680 bytes stripped (text 96,113, data 4,876); 1.1 was
 100,480 and 1.0 67,712 bytes. Most of the growth since 1.0 is the system
 information and battery views, the snapshot output, the configuration file
 parser and the themes. The only

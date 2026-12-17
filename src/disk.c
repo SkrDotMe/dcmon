@@ -72,8 +72,13 @@ int disk_parse_mountinfo_line(char *line, mi_ent_t *e)
     *p++ = '\0';
     char *source = p;
     p = strchr(p, ' ');
-    if (p)
-        *p = '\0';
+    /* Superblock options start with "ro" or "rw".  The per-mount options are
+     * not used: a read-only bind mount may expose a writable filesystem. */
+    int ro = 0;
+    if (p) {
+        *p++ = '\0';
+        ro = strncmp(p, "ro", 2) == 0 && (p[2] == ',' || p[2] == '\0');
+    }
     unsigned ma, mi;
     char extra;
     if (sscanf(tok[2], "%u:%u%c", &ma, &mi, &extra) != 2 || !fstype[0])
@@ -89,6 +94,7 @@ int disk_parse_mountinfo_line(char *line, mi_ent_t *e)
     e->mnt = tok[4];
     e->fstype = fstype;
     e->source = source;
+    e->ro = ro;
     return 0;
 }
 
@@ -193,6 +199,7 @@ static void add_entry(disks_t *ds, const mi_ent_t *e)
     d->minor = e->minor;
     d->slow = (uint8_t)disk_is_slow(e->fstype);
     d->bindroot = (uint8_t)isroot;
+    d->ro = (uint8_t)e->ro;
     d->state = DS_PENDING;
 }
 
@@ -207,6 +214,7 @@ static void match_only(disks_t *ds, const mi_ent_t *e, size_t *best)
             d->major = e->major;
             d->minor = e->minor;
             d->slow = (uint8_t)disk_is_slow(e->fstype);
+            d->ro = (uint8_t)e->ro;
         }
     }
 }

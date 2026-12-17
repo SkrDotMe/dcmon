@@ -1,8 +1,8 @@
 /* alert.c - threshold alerts.
  *
  * An alert is active while a CPU or GPU temperature is at or above its hot
- * threshold, memory use is at or above 90 % or a shown filesystem is at
- * or above 95 % full.  The values are the ones already sampled for the
+ * threshold, memory use is at or above 90 % or a shown writable filesystem
+ * is at or above 95 % full (read-only images are always full).  The values are the ones already sampled for the
  * screen; nothing extra is read. */
 #include "alert.h"
 
@@ -57,7 +57,7 @@ unsigned alert_eval(app_t *a)
     }
     for (unsigned i = 0; i < a->disk.n; i++) {
         const disk_t *d = &a->disk.d[i];
-        if (d->hide || d->state != DS_OK || d->pm < ALERT_DISK_PM)
+        if (d->hide || d->ro || d->state != DS_OK || d->pm < ALERT_DISK_PM)
             continue;
         bits |= ALERT_DISK;
         snprintf(item, sizeof item, "%.24s %u%%", d->mnt, d->pm / 10u);

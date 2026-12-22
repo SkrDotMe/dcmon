@@ -15,10 +15,11 @@ enum { CM_NONE, CM_16, CM_256, CM_TRUE };
 int         theme_count(void);
 const char *theme_name(int t);
 int         theme_find(const char *name); /* index, or -1 */
-const char *theme_names(void);            /* "default, nord, ..." for messages */
+void        theme_paint(int on);          /* 0 = keep the terminal's background */
 
 /* Escape sequence for slot c of theme t in colour mode m ("" for CM_NONE).
- * The string stays valid until the next call with a different t or m. */
+ * The string stays valid until the next call with a different t or m.
+ * The sequence of C_RESET sets the background of the theme, if it has one. */
 const char *theme_sgr(int t, int m, int c);
 
 #endif

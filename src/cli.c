@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "dckit.h"
 #include "theme.h"
 
 enum { O_INTERVAL, O_IFACE, O_MOUNT, O_ALL, O_NOCOL, O_NOTEMP, O_NOGPU, O_ASCII, O_TWARN,
@@ -64,8 +65,10 @@ const char *cli_usage(void)
            "      --temp-warn C        warm threshold in degrees Celsius (default: from sensor)\n"
            "      --temp-hot C         hot threshold in degrees Celsius (default: from sensor)\n"
            "      --ascii              ASCII-only drawing (auto when the locale is not UTF-8)\n"
-           "      --theme NAME         color theme: default, nord, gruvbox, dracula, solarized,\n"
-           "                           mono, light (the s key cycles and saves it)\n"
+           "      --theme NAME         color theme: default, midnight, nord, gruvbox, dracula,\n"
+           "                           solarized, ember, paper, snow, green, amber, contrast,\n"
+           "                           colorblind, mono, terminal, aurora, forest, candy, lagoon,\n"
+           "                           neon, fjord, harvest (the t key chooses and saves it)\n"
            "      --alert MODE         threshold alerts: flash (default), bell, both or off\n"
            "      --once               print one plain-text snapshot and exit (no terminal needed)\n"
            "      --json               print one JSON snapshot and exit (no terminal needed)\n"
@@ -80,10 +83,11 @@ const char *cli_usage(void)
            "\n"
            "Configuration file: $XDG_CONFIG_HOME/dcmon/config (default ~/.config/dcmon/config),\n"
            "one option per line without dashes, e.g. 'interval = 500', 'no-gpu', 'cores = off'.\n"
+           "Settings shared by the dc programs, if you use them: ~/.config/dc/config.\n"
            "\n"
-           "Keys: q quit, +/- faster/slower, p/space pause, s/S next/previous theme,\n"
-           "      r reset graphs, h help, i system info, b battery, n next interface,\n"
-           "      d disk details, c CPU cores, t temperature details, g GPU section,\n"
+           "Keys: q quit, +/- faster/slower, p/space pause, t choose a theme,\n"
+           "      r reset graphs, ?/F1/h help, i system info, b battery, n next interface,\n"
+           "      d disk details, c CPU cores, T temperature details, g GPU section,\n"
            "      Esc back, arrows/PgUp/PgDn scroll\n";
 }
 
@@ -173,7 +177,7 @@ static int apply(config_t *c, int id, int argk, const char *val, const char *sho
     case O_THEME:
         c->theme = theme_find(val);
         if (c->theme < 0)
-            FAIL("unknown theme '%.40s' (available: %s)", val, theme_names());
+            FAIL("unknown theme '%.40s' (dcmon --help lists them)", val);
         break;
     case O_ALERT: {
         static const char *const names[] = {"off", "flash", "bell", "both"}; /* AL_* order */
@@ -235,7 +239,7 @@ int cli_parse(int argc, char **argv, config_t *c, char *err, size_t errcap)
     memset(c, 0, sizeof *c);
     c->interval_ms = 1000;
     c->ui_cores = c->ui_disk_details = c->ui_temp_details = c->ui_gpu = -1;
-    c->theme = c->alert = -1;
+    c->theme = c->alert = c->background = c->color = -1;
     raw_warn[0] = raw_hot[0] = 0;
     int help = 0, version = 0;
 
@@ -442,126 +446,13 @@ int cli_config(config_t *c, const char *path, char *err, size_t errcap)
     return 0;
 }
 
-/* the key of an active configuration line, without dashes; length 0 otherwise */
-static size_t line_key(const char *s, size_t len, const char **key)
+void cli_shared(config_t *c, const struct dk_config *shared)
 {
-    size_t i = 0;
-    while (i < len && (s[i] == ' ' || s[i] == '\t'))
-        i++;
-    if (i < len && s[i] == '#')
-        return 0;
-    if (i + 1 < len && s[i] == '-' && s[i + 1] == '-')
-        i += 2;
-    size_t b = i;
-    while (i < len && s[i] != '=' && s[i] != ' ' && s[i] != '\t' && s[i] != '\r')
-        i++;
-    *key = s + b;
-    return i - b;
-}
-
-static int mkdirs(char *path) /* the parent directories of path */
-{
-    for (char *p = path + 1; *p; p++) {
-        if (*p != '/')
-            continue;
-        *p = '\0';
-        int r = mkdir(path, 0755);
-        *p = '/';
-        if (r != 0 && errno != EEXIST)
-            return -1;
-    }
-    return 0;
-}
-
-int cli_config_save(const char *path, const char *key, const char *value, char *err, size_t errcap)
-{
-    static char in[16384], out[16384 + 256];
-    char def[512], tmp[560];
-    if (!path) {
-        cli_config_path(def, sizeof def);
-        if (!def[0])
-            FAIL("no configuration file path (HOME is not set)");
-        path = def;
-    }
-    size_t n = 0;
-    mode_t mode = 0644;
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd >= 0) {
-        struct stat st;
-        if (fstat(fd, &st) == 0)
-            mode = st.st_mode & 07777;
-        ssize_t r = read(fd, in, sizeof in);
-        close(fd);
-        if (r < 0)
-            FAIL("cannot read %.200s: %s", path, strerror(errno));
-        if ((size_t)r >= sizeof in)
-            FAIL("%.200s is too large", path);
-        n = (size_t)r;
-    } else if (errno != ENOENT) {
-        FAIL("cannot read %.200s: %s", path, strerror(errno));
-    }
-
-    /* the last active line with this key is the one that takes effect */
-    size_t klen = strlen(key), hit = (size_t)-1, hit_end = 0;
-    for (size_t p = 0; p < n;) {
-        const char *e = memchr(in + p, '\n', n - p);
-        size_t len = e ? (size_t)(e - (in + p)) : n - p;
-        const char *k = NULL;
-        size_t kl = line_key(in + p, len, &k);
-        if (kl == klen && !memcmp(k, key, klen)) {
-            hit = p;
-            hit_end = p + len;
-        }
-        p += len + (e != NULL);
-    }
-    char line[160];
-    int ll = snprintf(line, sizeof line, "%s = %s", key, value);
-    if (ll < 0 || (size_t)ll >= sizeof line)
-        FAIL("value too long");
-    size_t o;
-    if (hit != (size_t)-1) {
-        if (hit_end > hit && in[hit_end - 1] == '\r') /* keep CRLF files consistent */
-            hit_end--;
-        memcpy(out, in, hit);
-        o = hit;
-        memcpy(out + o, line, (size_t)ll);
-        o += (size_t)ll;
-        memcpy(out + o, in + hit_end, n - hit_end);
-        o += n - hit_end;
-    } else {
-        memcpy(out, in, n);
-        o = n;
-        if (o && out[o - 1] != '\n')
-            out[o++] = '\n';
-        memcpy(out + o, line, (size_t)ll);
-        o += (size_t)ll;
-        out[o++] = '\n';
-    }
-
-    snprintf(tmp, sizeof tmp, "%s", path);
-    if (mkdirs(tmp) != 0)
-        FAIL("cannot create the directory of %.200s: %s", path, strerror(errno));
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode);
-    if (fd < 0)
-        FAIL("cannot write %.200s: %s", tmp, strerror(errno));
-    size_t done = 0;
-    while (done < o) {
-        ssize_t w = write(fd, out + done, o - done);
-        if (w < 0 && errno == EINTR)
-            continue;
-        if (w <= 0) {
-            int e = w < 0 ? errno : EIO;
-            close(fd);
-            unlink(tmp);
-            FAIL("cannot write %.200s: %s", tmp, strerror(e));
-        }
-        done += (size_t)w;
-    }
-    if (close(fd) != 0 || rename(tmp, path) != 0) {
-        int e = errno;
-        unlink(tmp);
-        FAIL("cannot replace %.200s: %s", path, strerror(e));
-    }
-    return 0;
+    if (!SET(c, O_THEME) && shared->theme >= 0)
+        c->theme = shared->theme;
+    if (!SET(c, O_ASCII) && shared->ascii >= 0)
+        c->ascii = shared->ascii;
+    c->background = shared->background;
+    if (!SET(c, O_NOCOL))
+        c->color = shared->color;
 }

@@ -22,6 +22,7 @@
 
 #include "alert.h"
 #include "app.h"
+#include "dckit.h"
 #include "renderer.h"
 #include "report.h"
 #include "terminal.h"
@@ -67,6 +68,8 @@ static int detect_colors(const config_t *c)
     const char *nc = getenv("NO_COLOR"), *t = getenv("TERM"), *ct = getenv("COLORTERM");
     if (c->no_colors || (nc && *nc) || !t || !strcmp(t, "dumb"))
         return CM_NONE;
+    if (c->color >= 0)
+        return c->color == 24 ? CM_TRUE : c->color == 8 ? CM_256 : c->color ? CM_16 : CM_NONE;
     if ((ct && (strstr(ct, "truecolor") || strstr(ct, "24bit"))) || strstr(t, "direct"))
         return CM_TRUE;
     if (strstr(t, "256"))
@@ -97,23 +100,48 @@ static void set_msg(app_t *a, const char *s)
     a->msg_until = mono_ns() + MSG_NS;
 }
 
-/* Next or previous theme; the choice is written to the configuration file
- * that was read at start-up (or the default one), so it is kept. */
-static void cycle_theme(app_t *a, int dir)
+/* The theme that was chosen is written to the settings shared by the dc
+ * programs, or to the configuration file of dcmon if those are not in use. */
+static void keep_theme(app_t *a)
+{
+    char m[80], how[64], path[512];
+    const char *name = theme_name(a->theme);
+    if (a->cfg.no_config)
+        snprintf(how, sizeof how, "not saved: --no-config");
+    else if (a->cfg.config) /* named by the user, so it goes there */
+        snprintf(how, sizeof how, dk_set(a->cfg.config, "theme", name) ? "not saved: %s" : "saved",
+                 strerror(errno));
+    else {
+        cli_config_path(path, sizeof path);
+        dk_save_theme(path, name, how, sizeof how);
+    }
+    snprintf(m, sizeof m, "theme %s, %s", name, how);
+    set_msg(a, m);
+}
+
+static void show_theme(app_t *a, int step)
 {
     int n = theme_count();
-    a->theme = (a->theme + dir + n) % n;
-    char m[80], err[256];
-    const char *name = theme_name(a->theme);
-    if (a->color_mode == CM_NONE)
-        snprintf(m, sizeof m, "theme %s (colors are off)", name);
-    else if (a->cfg.no_config)
-        snprintf(m, sizeof m, "theme %s (not saved: --no-config)", name);
-    else if (cli_config_save(a->cfg.config, "theme", name, err, sizeof err) == 0)
-        snprintf(m, sizeof m, "theme %s, saved", name);
-    else
-        snprintf(m, sizeof m, "theme %s (not saved: %.40s)", name, err);
-    set_msg(a, m);
+    a->theme = (a->theme + step + n) % n;
+}
+
+/* A key while a theme is chosen: c, or for a sequence its last byte + 256. */
+static int pick_key(app_t *a, int c)
+{
+    switch (c) {
+    case 't': case 'j': case ' ': case 'B' + 256: case 'C' + 256: show_theme(a, 1); break;
+    case 'T': case 'k': case 'A' + 256: case 'D' + 256: show_theme(a, -1); break;
+    case '\r': case '\n':
+        a->picking = 0;
+        keep_theme(a);
+        break;
+    case 0x1b: case 'q':
+        a->picking = 0;
+        a->theme = a->theme_was;
+        break;
+    default: break;
+    }
+    return K_NONE;
 }
 
 static int set_view(app_t *a, int v)
@@ -140,8 +168,15 @@ static int handle_key(app_t *a, int c)
     switch (c) {
     case 'q': case 'Q': return K_QUIT;
     case 'p': case 'P': case ' ': a->paused = !a->paused; return K_PAUSE;
-    case 's': cycle_theme(a, 1); break;
-    case 'S': cycle_theme(a, -1); break;
+    case 't':
+        if (a->color_mode == CM_NONE) {
+            set_msg(a, "colors are off");
+            break;
+        }
+        a->picking = 1;
+        a->theme_was = a->theme;
+        a->msg[0] = '\0';
+        break;
     case '+': case '=': change_speed(a, 1); return K_SPEED;
     case '-': case '_': change_speed(a, 0); return K_SPEED;
     case 'r': case 'R':
@@ -159,7 +194,7 @@ static int handle_key(app_t *a, int c)
     case 'n': case 'N': net_cycle(&a->net); return K_SAMPLE_NET;
     case 'd': case 'D': a->disk_detail = !a->disk_detail; break;
     case 'c': case 'C': a->cores = !a->cores; break;
-    case 't': case 'T': a->temp_detail = !a->temp_detail; return K_SAMPLE_TEMP;
+    case 'T': a->temp_detail = !a->temp_detail; return K_SAMPLE_TEMP;
     case 'g': case 'G':
         if (a->gpu.n)
             a->gpu_on = !a->gpu_on;
@@ -195,18 +230,29 @@ static int handle_input(app_t *a, int *hup)
                 if (j >= n)
                     break;
                 unsigned char f = b[j], p = b[i + 2];
+                if (a->picking) {
+                    pick_key(a, f + 256);
+                    i = j;
+                    continue;
+                }
                 int page = a->rows > 4 ? a->rows - 3 : 1;
                 if (f == 'A') a->scroll--;
                 else if (f == 'B') a->scroll++;
+                else if (f == 'P' || (f == '~' && p == '1' && b[i + 3] == '1')) /* F1 */
+                    r = set_view(a, VIEW_HELP);
                 else if (f == 'H') a->scroll = 0;
                 else if (f == 'F') a->scroll = a->scroll_max;
                 else if (f == '~' && p == '5') a->scroll -= page;
                 else if (f == '~' && p == '6') a->scroll += page;
                 i = j;
+            } else if (a->picking) {
+                pick_key(a, 0x1b);
             } else {
                 a->view = VIEW_MAIN; /* lone Esc: back to the monitor */
                 a->scroll = 0;
             }
+        } else if (a->picking) {
+            r = pick_key(a, b[i]);
         } else {
             r = handle_key(a, b[i]);
         }
@@ -338,7 +384,9 @@ static int run_stream(app_t *a)
 int main(int argc, char **argv)
 {
     config_t cfg;
+    struct dk_config shared;
     char err[256];
+    dk_load(&shared); /* first, because options may name the user's themes */
     switch (cli_parse(argc, argv, &cfg, err, sizeof err)) {
     case CLI_HELP:
         fputs(cli_usage(), stdout);
@@ -356,6 +404,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "dcmon: %s\n", err);
         return 2;
     }
+    if (!cfg.no_config)
+        cli_shared(&cfg, &shared);
     int report = cfg.once || cfg.json || cfg.stream;
     if (!report && (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO))) {
         fprintf(stderr, "dcmon: standard input and output must be a terminal "
@@ -373,6 +423,7 @@ int main(int argc, char **argv)
     a->utf8 = !cfg.ascii && detect_utf8();
     a->color_mode = detect_colors(&cfg);
     a->theme = cfg.theme >= 0 ? cfg.theme : 0;
+    theme_paint(cfg.background != 0);
     if (a->cfg.alert < 0)
         a->cfg.alert = AL_FLASH;
     if (gethostname(a->host, sizeof a->host - 1) != 0)

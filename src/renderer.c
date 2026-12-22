@@ -964,17 +964,17 @@ static const char *const HELP_KEYS[][2] = {
     {"q", "quit"},
     {"+ / -", "faster / slower refresh"},
     {"p / space", "pause / resume (sampling stops)"},
-    {"s / S", "next / previous color theme (saved)"},
+    {"t", "choose a color theme"},
     {"r", "reset graph history"},
     {"n", "next network interface"},
     {"d", "disk details on / off"},
     {"c", "per-core CPU view on / off"},
-    {"t", "temperature details on / off"},
+    {"T", "temperature details on / off"},
     {"g", "GPU section on / off"},
     {"i", "system information view"},
     {"b", "battery view"},
     {"arrows PgUp PgDn", "scroll when the window is too small"},
-    {"h / Esc", "close this help (Esc: back from any view)"},
+    {"? F1 h / Esc", "close this help (Esc: back from any view)"},
 };
 #define HELP_NKEYS ((int)(sizeof HELP_KEYS / sizeof HELP_KEYS[0]))
 #define HELP_ROWS  (HELP_NKEYS + 9)
@@ -1134,7 +1134,11 @@ static void draw_top(const app_t *a, int W, int split)
     else
         snprintf(up, sizeof up, "%llum", (unsigned long long)(u / 60));
     static const char *const vname[] = {"", "help", "system info", "battery"};
-    if (a->msg[0]) {
+    if (a->picking) {
+        snprintf(r, sizeof r, W >= 80 ? " theme %s %d/%d  arrows: next  Enter: keep  Esc: cancel "
+                                      : " theme %s %d/%d ", theme_name(a->theme), a->theme + 1, theme_count());
+        rc = C_BOLD;
+    } else if (a->msg[0]) {
         snprintf(r, sizeof r, " %s ", a->msg);
         rc = C_BOLD;
     } else if (a->paused) {
@@ -1181,12 +1185,12 @@ static void draw_top(const app_t *a, int W, int split)
 
 static void draw_bottom(const app_t *a, int W, int split)
 {
-    static const char *const hints[][2] = {{"q", "quit"},  {"+/-", "speed"}, {"h", "help"},
-                                           {"p", "pause"}, {"s", "theme"},   {"i", "info"},
+    static const char *const hints[][2] = {{"q", "quit"},  {"+/-", "speed"}, {"?", "help"},
+                                           {"p", "pause"}, {"t", "theme"},   {"i", "info"},
                                            {"b", "battery"}, {"n", "net"},   {"c", "cores"},
-                                           {"d", "disks"}, {"t", "temp"},    {"g", "gpu"}};
+                                           {"d", "disks"}, {"T", "temp"},    {"g", "gpu"}};
     static const char *const vhints[][2] = {{"q", "quit"}, {"Esc", "back"}, {"i", "info"},
-                                            {"b", "battery"}, {"s", "theme"}, {"h", "help"}};
+                                            {"b", "battery"}, {"t", "theme"}, {"?", "help"}};
     const char *const(*hs)[2] = a->view == VIEW_MAIN ? hints : vhints;
     size_t nh = a->view == VIEW_MAIN ? ARRAY_LEN(hints) : ARRAY_LEN(vhints);
     char right[48] = "";
@@ -1351,6 +1355,10 @@ void render_frame(app_t *a)
         L.color = C_RESET;
         if (small) {
             char m[64];
+            if (g_cmode) { /* the background of the theme */
+                const char *bg = theme_sgr(g_theme, g_cmode, C_RESET);
+                lb_bytes(bg, strlen(bg));
+            }
             if (y == 0)
                 lb_text("dcmon: terminal too small", C_HOT);
             else if (y == 1) {

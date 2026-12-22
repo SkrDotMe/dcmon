@@ -37,6 +37,18 @@ make clean
 sudo make install    # /usr/local/bin/dcmon   (PREFIX=... / DESTDIR=... supported)
 ```
 
+### Optional: libraries for testing
+
+**You can skip this.** Building with `make`, installing and using dcmon do not need it.
+Only `make test` and `make debug` use AddressSanitizer and
+UndefinedBehaviorSanitizer, which look for memory errors. If the linker then says
+`cannot find libasan.so`, install them:
+
+| System | Command |
+|---|---|
+| Fedora, RHEL, Rocky, Alma | `sudo dnf install libasan libubsan` |
+| Debian, Ubuntu | `sudo apt install build-essential`, which has them |
+
 ## Usage
 
 ```bash

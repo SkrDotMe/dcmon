@@ -17,7 +17,7 @@ memory or bandwidth.
   ncurses, no libsensors, and no helper processes (`top`, `df`, `ip`,
   `sensors`, `nvidia-smi`, …). NVIDIA's NVML library is loaded at run time
   only when it is installed. It is not needed to build or run dcmon.
-* **Small:** the stripped release binary is about 114 KiB (x86-64, gcc 15).
+* **Small:** the stripped release binary is about 118 KiB (x86-64, gcc 15).
   Its only shared library is libc. Without the GPU section, peak memory is
   about 3.6 MiB. Loading NVIDIA's NVML raises it to about 27 MiB; see the
   benchmark section.
@@ -150,7 +150,7 @@ dcmon --stream --count 60 --no-gpu | jq -s 'map(.cpu.usage_pct) | max'
 |---|---|
 | `default` | the original dcmon colours, on the background of your terminal |
 | `midnight` | dark blue with clear colors |
-| `nord`, `gruvbox`, `dracula`, `solarized` | the well-known palettes |
+| `nord`, `gruvbox`, `dracula`, `solarized`, `tokyo-night`, `catppuccin`, `rose-pine` | the well-known palettes |
 | `ember` | glowing reds and yellows |
 | `paper`, `snow` | light: warm and cool |
 | `green`, `amber` | old monitors |
@@ -159,6 +159,7 @@ dcmon --stream --count 60 --no-gpu | jq -s 'map(.cpu.usage_pct) | max'
 | `mono` | grays only |
 | `terminal` | the 16 colors and the background of your terminal |
 | `aurora`, `forest`, `candy`, `lagoon`, `neon`, `fjord`, `harvest` | more colorful ones |
+| `slate`, `teletext` | calm grays; bright colors on black, like on an old TV |
 
 | `nord` | `gruvbox` |
 |---|---|
@@ -680,7 +681,7 @@ Linux driver uses a different path, so measure it with
 If you don't need the GPU, run `--no-gpu`. The library is then not loaded
 at all. The `g` key only stops the queries; the library stays loaded.
 
-**Executable:** 116,888 bytes stripped; 1.2 was 108,680, 1.1
+**Executable:** 120,984 bytes stripped; 1.2 was 108,680, 1.1
 100,480 and 1.0 67,712 bytes. Most of the growth since 1.0 is the system
 information and battery views, the snapshot output, the configuration file
 parser and the themes. The only

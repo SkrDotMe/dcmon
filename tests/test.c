@@ -1703,7 +1703,7 @@ static void test_long_run(void)
 
 static void test_theme(void)
 {
-    CHECK(theme_count() == 22);
+    CHECK(theme_count() == 27);
     CHECK(theme_find("default") == 0 && theme_find("nord") > 0);
     CHECK(theme_find("Nord") == theme_find("nord") && theme_find("") == -1);
     CHECK_STR(theme_name(theme_find("gruvbox")), "gruvbox");

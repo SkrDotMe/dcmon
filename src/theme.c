@@ -9,6 +9,8 @@
  * are not used because terminals redefine them.  16-colour terminals keep
  * the terminal's own palette: there a theme only picks which of the basic
  * colours to use.  The escape strings are built once per theme change. */
+#define DCKIT_IMPLEMENTATION
+#include "dckit.h"
 #include "theme.h"
 
 #include <stdint.h>
@@ -31,7 +33,7 @@ typedef struct {
  * text, dim, border, title, cpu, ram, download, upload, disk, gpu, good, warm, hot, empty,
  * cpu bar, ram bar, gpu bar, vram bar.  The section colours (cpu, ram, gpu) draw the graphs;
  * the bars take another colour of the same palette. */
-static const theme_t THEMES[] = {
+static const theme_t TUNED[] = {
     {"default",
      {0xd0d0d0, 0x8a8a8a, 0x585858, 0xeeeeee, 0x5fd7d7, 0x87d787, 0x5fafff, 0xaf87ff, 0xffd75f, 0xff875f,
       0x87d787, 0xffd75f, 0xff5f5f, 0x444444,
@@ -76,14 +78,8 @@ static const theme_t THEMES[] = {
       0xe4e4e4, 0xe4e4e4, 0xe4e4e4, 0x949494},
      {252, 245, 240, 231, 250, 250, 250, 250, 250, 250, 250, 255, 231, 237, 254, 254, 254, 246},
      P_MONO},
-    {"light", /* for terminals with a light background */
-     {0x303030, 0x6c6c6c, 0xa8a8a8, 0x000000, 0x008787, 0x5f8700, 0x005fd7, 0x8700af, 0xaf8700, 0xd75f00,
-      0x5f8700, 0xaf8700, 0xd70000, 0xd0d0d0,
-      0x005faf, 0x00875f, 0xaf005f, 0x5f00af},
-     {236, 242, 248, 16, 30, 64, 26, 91, 136, 166, 64, 136, 160, 252, 25, 29, 125, 55},
-     P_LIGHT},
 };
-#define NTHEMES ((int)(sizeof THEMES / sizeof THEMES[0]))
+#define NTUNED ((int)(sizeof TUNED / sizeof TUNED[0]))
 
 /* SGR parameters of the 16-colour variants, per K_* */
 static const char *const P16[][K_COUNT] = {
@@ -109,53 +105,82 @@ static const uint32_t BOLD = 1u << C_TITLE | 1u << C_BOLD | 1u << C_CPU_B | 1u <
                              1u << C_DL_B | 1u << C_UL_B | 1u << C_DISK_B | 1u << C_GPU_B |
                              1u << C_HOT | 1u << C_ALERT;
 
-int theme_count(void) { return NTHEMES; }
 
-const char *theme_name(int t) { return t >= 0 && t < NTHEMES ? THEMES[t].name : "default"; }
-
-int theme_find(const char *name)
+/* The themes and their order are those of all dc programs (dckit.h).  The ones
+ * above have colours chosen for dcmon; the rest are made from the common roles. */
+static const theme_t *look(int t)
 {
-    for (int i = 0; i < NTHEMES; i++)
-        if (!strcmp(name, THEMES[i].name))
-            return i;
-    return -1;
-}
-
-const char *theme_names(void)
-{
-    static char buf[128];
-    if (!buf[0]) {
-        size_t n = 0;
-        for (int i = 0; i < NTHEMES && n < sizeof buf; i++)
-            n += (size_t)snprintf(buf + n, sizeof buf - n, "%s%s", i ? ", " : "", THEMES[i].name);
+    static theme_t made;
+    static int made_for = -1;
+    const struct dk_theme *d = dk_theme_get(t);
+    for (int i = 0; i < NTUNED; i++)
+        if (!strcmp(TUNED[i].name, d->name))
+            return &TUNED[i];
+    if (d->kind == DK_TERMINAL) /* only its 16-colour variant is used */
+        return &TUNED[0];
+    if (made_for != t || made.name != d->name) {
+        static const uint8_t role[K_COUNT] = {
+            [K_TEXT] = DK_TEXT, [K_DIM] = DK_DIM, [K_BORDER] = DK_FAINT, [K_TITLE] = DK_BRIGHT,
+            [K_CPU] = DK_S1, [K_RAM] = DK_S2, [K_DL] = DK_S3, [K_UL] = DK_S4,
+            [K_DISK] = DK_S5, [K_GPU] = DK_S6, [K_GOOD] = DK_GOOD, [K_WARN] = DK_WARN,
+            [K_HOT] = DK_BAD, [K_EMPTY] = DK_LINE, [K_CPU_BAR] = DK_S7, [K_RAM_BAR] = DK_S8,
+            [K_GPU_BAR] = DK_S4, [K_VRAM] = DK_S5,
+        };
+        made.name = d->name;
+        made.p16 = d->kind == DK_LIGHT ? P_LIGHT : P_DEFAULT;
+        for (int i = 0; i < K_COUNT; i++) {
+            made.rgb[i] = d->c[role[i]];
+            made.x256[i] = (uint8_t)dk_256(made.rgb[i]);
+        }
+        made_for = t;
     }
-    return buf;
+    return &made;
 }
+
+static int g_paint = 1;
+
+void theme_paint(int on) { g_paint = on; }
+
+int theme_count(void) { return dk_theme_count(); }
+
+const char *theme_name(int t) { return dk_theme_get(t)->name; }
+
+int theme_find(const char *name) { return dk_theme_find(name); }
 
 const char *theme_sgr(int t, int m, int c)
 {
-    static char sgr[C_COUNT][40];
-    static int ct = -1, cm = -1;
+    static char sgr[C_COUNT][64];
+    static int ct = -1, cm = -1, cp = -1;
     if (m == CM_NONE || c < 0 || c >= C_COUNT)
         return "";
-    if (t < 0 || t >= NTHEMES)
+    if (t < 0 || t >= theme_count())
         t = 0;
-    if (t != ct || m != cm) {
-        const theme_t *th = &THEMES[t];
-        snprintf(sgr[C_RESET], sizeof sgr[C_RESET], "\x1b[0m");
-        for (int s = 1; s < C_COUNT; s++) {
-            const char *attr = s == C_ALERT ? "1;7;" : (BOLD >> s & 1u) ? "1;" : "";
-            uint32_t v = th->rgb[KEY[s]];
-            if (m == CM_TRUE)
-                snprintf(sgr[s], sizeof sgr[s], "\x1b[0;%s38;2;%u;%u;%um", attr, (unsigned)(v >> 16 & 255),
-                         (unsigned)(v >> 8 & 255), (unsigned)(v & 255));
-            else if (m == CM_256)
-                snprintf(sgr[s], sizeof sgr[s], "\x1b[0;%s38;5;%um", attr, (unsigned)th->x256[KEY[s]]);
-            else
-                snprintf(sgr[s], sizeof sgr[s], "\x1b[0;%s%sm", attr, P16[th->p16][KEY[s]]);
-        }
+    if (t != ct || m != cm || g_paint != cp) {
+        const struct dk_theme *d = dk_theme_get(t);
+        const theme_t *th = look(t);
+        char bg[24] = "", fg[24];
         ct = t;
         cm = m;
+        cp = g_paint;
+        if (d->kind == DK_TERMINAL)
+            m = CM_16;
+        int bits = m == CM_TRUE ? 24 : 8;
+        /* the original look and 16 colours leave the background alone */
+        if (g_paint && d->kind != DK_DEFAULT && m != CM_16) {
+            bg[0] = ';';
+            dk_sgr(bg + 1, sizeof bg - 1, d->c[DK_BG], 1, bits);
+        }
+        snprintf(sgr[C_RESET], sizeof sgr[C_RESET], "\x1b[0%sm", bg);
+        for (int s = 1; s < C_COUNT; s++) {
+            const char *attr = s == C_ALERT ? "1;7;" : (BOLD >> s & 1u) ? "1;" : "";
+            if (m == CM_TRUE)
+                dk_sgr(fg, sizeof fg, th->rgb[KEY[s]], 0, 24);
+            else if (m == CM_256)
+                snprintf(fg, sizeof fg, "38;5;%u", (unsigned)th->x256[KEY[s]]);
+            else
+                snprintf(fg, sizeof fg, "%s", P16[th->p16][KEY[s]]);
+            snprintf(sgr[s], sizeof sgr[s], "\x1b[0%s;%s%sm", bg, attr, fg);
+        }
     }
     return sgr[c];
 }

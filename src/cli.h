@@ -19,6 +19,8 @@ typedef struct {
     int         once, json, no_config, stream;
     unsigned    count;               /* --count: stream lines, 0 = endless */
     int         theme;               /* theme index, -1 = default        */
+    int         background;          /* shared: 0 = terminal's, -1 = theme's */
+    int         color;               /* shared: 0, 4, 8, 24 bits, -1 = detect */
     int         alert;               /* AL_* (alert.h), -1 = default     */
     const char *config;              /* --config FILE                */
     int32_t     temp_warn, temp_hot; /* millidegrees, 0 = automatic */
@@ -39,15 +41,12 @@ const char *cli_usage(void);
  * The file contents are kept in static storage that c points into. */
 int         cli_config(config_t *c, const char *path, char *err, size_t errcap);
 
+/* Fill in what neither the command line nor the configuration file said from
+ * the settings that all dc programs share (dckit.h).  Call it last. */
+struct dk_config;
+void        cli_shared(config_t *c, const struct dk_config *shared);
+
 /* default configuration file path ("" when HOME is not set) */
 void        cli_config_path(char *out, size_t cap);
-
-/* Set `key = value` in the configuration file at path (NULL = default):
- * the last active line with that key is replaced, otherwise the line is
- * appended.  Comments and other lines stay as they are; the file and its
- * directory are created when missing.  The file is replaced atomically.
- * Returns 0, or -1 with err set. */
-int         cli_config_save(const char *path, const char *key, const char *value, char *err,
-                            size_t errcap);
 
 #endif

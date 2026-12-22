@@ -6,7 +6,7 @@ It shows CPU usage and frequency per core, CPU temperature, RAM, GPU
 bars and scrolling Unicode graphs. Two extra views show a summary of the
 machine (`i`, like fastfetch) and everything the kernel reports about the
 batteries (`b`). `--once` and `--json` print a single snapshot for scripts
-and status bars, and `--stream` prints one JSON line per refresh. Seven colour
+and status bars, and `--stream` prints one JSON line per refresh. Many colour
 themes can be switched with one key, and alerts flag hot sensors and full
 memory or disks. It is built to run all day over SSH with almost no CPU,
 memory or bandwidth.
@@ -17,7 +17,7 @@ memory or bandwidth.
   ncurses, no libsensors, and no helper processes (`top`, `df`, `ip`,
   `sensors`, `nvidia-smi`, …). NVIDIA's NVML library is loaded at run time
   only when it is installed. It is not needed to build or run dcmon.
-* **Small:** the stripped release binary is about 106 KiB (x86-64, gcc 15).
+* **Small:** the stripped release binary is about 114 KiB (x86-64, gcc 15).
   Its only shared library is libc. Without the GPU section, peak memory is
   about 3.6 MiB. Loading NVIDIA's NVML raises it to about 27 MiB; see the
   benchmark section.
@@ -46,7 +46,7 @@ dcmon --interface enp3s0      # pin a network interface
 dcmon --mount / --mount /home # only these filesystems
 dcmon --all-mounts            # everything, including virtual filesystems
 dcmon --no-colors             # monochrome (NO_COLOR is honoured as well)
-dcmon --theme nord            # colour theme (the s key cycles and saves it)
+dcmon --theme nord            # colour theme (the t key chooses and saves it)
 dcmon --alert both            # alerts: flash (default), bell, both or off
 dcmon --no-temperatures       # skip sensor discovery
 dcmon --no-gpu                # do not load NVML or scan for GPUs
@@ -77,7 +77,7 @@ mount = /
 mount = "/mnt/my data"
 no-gpu                 # same as "no-gpu = yes"
 temp-hot = 90
-theme = gruvbox        # written by the s key
+theme = gruvbox        # written by the t key
 alert = flash
 
 # start-up state of the toggles (yes/no, on/off, true/false, 1/0)
@@ -95,16 +95,16 @@ gpu-section = on
   `dcmon: /home/me/.config/dcmon/config:3: unknown option 'colour'`.
 * `once`, `json`, `stream`, `count`, `duration`, `stats`, `config` and
   `help` are command-line only. `cores`, `disk-details`, `temp-details` and `gpu-section` are
-  file-only (the keys `c`, `d`, `t` and `g` change them while running).
+  file-only (the keys `c`, `d`, `T` and `g` change them while running).
 * `--config FILE` reads another file, which must exist. `--no-config`
   ignores the file.
-* **Saving:** the `s` key writes `theme = NAME` to the file that was read
-  (the default file, or the `--config` file). Only that line changes; it
-  is added when missing, and the file and its directory are created when
-  needed. Comments, order and the other options stay as they are. The file
-  is replaced atomically through a temporary file. With `--no-config`
-  nothing is written. A `--theme` on the command line still wins at the
-  next start.
+* **Saving:** `Enter` in the theme choice (`t`) writes `theme = NAME` to this file
+  (the default file, or the `--config` file), or to the
+  [shared settings](#settings-shared-by-the-dc-programs) if you use them and this
+  file has no theme. Only that line changes; it is added when missing, and the
+  file and its directory are created when needed. The file is replaced
+  atomically and keeps its permissions. With `--no-config` nothing is written.
+  A `--theme` on the command line still wins at the next start.
 
 ### Snapshots: `--once` and `--json`
 
@@ -146,25 +146,29 @@ dcmon --stream --count 60 --no-gpu | jq -s 'map(.cpu.usage_pct) | max'
 
 ### Themes
 
-| Theme | Look |
+| Theme | |
 |---|---|
-| `default` | the original dcmon colours |
-| `nord` | cool blue and grey ([Nord](https://www.nordtheme.com/) palette) |
-| `gruvbox` | warm, retro ([gruvbox](https://github.com/morhetz/gruvbox) dark) |
-| `dracula` | purple, pink and cyan ([Dracula](https://draculatheme.com/)) |
-| `solarized` | [Solarized](https://ethanschoonover.com/solarized/) dark accents |
-| `mono` | greys only; levels are told apart by brightness and bold |
-| `light` | darker colours for terminals with a light background |
+| `default` | the original dcmon colours, on the background of your terminal |
+| `midnight` | dark blue with clear colors |
+| `nord`, `gruvbox`, `dracula`, `solarized` | the well-known palettes |
+| `ember` | glowing reds and yellows |
+| `paper`, `snow` | light: warm and cool |
+| `green`, `amber` | old monitors |
+| `contrast` | strong colors on black, the easiest to read |
+| `colorblind` | nothing depends on telling red from green |
+| `mono` | grays only |
+| `terminal` | the 16 colors and the background of your terminal |
+| `aurora`, `forest`, `candy`, `lagoon`, `neon`, `fjord`, `harvest` | more colorful ones |
 
 | `nord` | `gruvbox` |
 |---|---|
 | ![dcmon with the nord theme](docs/nord.png) | ![dcmon with the gruvbox theme](docs/gruvbox.png) |
 
-`s` switches to the next theme and `S` to the previous one. The choice is
-shown for 3 s in the top border and saved to the configuration file.
+Press `t` and go through them with the arrow keys. `Enter` keeps the one on the
+screen, `Esc` brings the old one back.
 `--theme NAME` or `theme = NAME` selects one at start-up.
 
-Each theme uses the official colours of its palette, given twice: as RGB
+The well-known themes use the official colours of their palettes, given twice: as RGB
 for terminals that announce true colour (`COLORTERM=truecolor` or `24bit`)
 and as an xterm 256-colour index for the others. The indices are the
 themes' own 256-colour palettes where they publish one (gruvbox, Dracula,
@@ -176,9 +180,25 @@ Bars have a colour of their own, different from the graph of the same
 section (in the GPU section, utilisation bar, graph and VRAM bar all
 differ), so that a bar and the graph below it do not run together. The 16
 basic colours, which terminals redefine, are not used. 16-colour
-terminals keep their own palette, so there the themes only differ for
-`mono` and `light`.
+terminals keep their own palette and background, so there the themes only
+differ for `mono` and the light ones.
 `NO_COLOR`, `TERM=dumb` and `--no-colors` turn colours off altogether.
+
+### Settings shared by the dc programs
+
+This is optional. If you make the file `~/.config/dc/config`, all dc programs that
+know it take their theme from there, and `t` in one of them changes it for all:
+
+```ini
+theme = nord
+background = theme   # or terminal: leave the background alone
+color = auto         # or none, 16, 256, true
+ascii = no
+```
+
+A theme on the command line or in the configuration file of dcmon goes before
+it. Your own themes can be in `~/.config/dc/themes/NAME.theme`, with lines such as
+`background = #101418`; the names of the colors are in `dckit.h`.
 
 ### Pause
 
@@ -212,14 +232,14 @@ uses the values already sampled for the screen and reads nothing extra.
 |---|---|
 | `q` | quit (Ctrl-C works too) |
 | `p` / space | pause / resume |
-| `s` / `S` | next / previous colour theme (saved to the configuration file) |
+| `t` | choose a colour theme (saved to the configuration file) |
 | `+` / `-` | faster / slower refresh (100, 200, 250, 500 ms, 1, 2, 3, 5, 10, 30, 60 s) |
 | `r` | clear the graph history |
-| `h` / `?` | help screen (also shows sensor, interface and display information) |
+| `?` / `F1` / `h` | help screen (also shows sensor, interface and display information) |
 | `n` | switch to the next network interface (this pins it) |
 | `d` | detailed disk view (bar + free space) on/off |
 | `c` | per-core CPU grid on/off |
-| `t` | temperature details (package, hottest core, sensor driver) |
+| `T` | temperature details (package, hottest core, sensor driver) |
 | `g` | GPU section on/off. While hidden, the GPU is not queried at all. |
 | `i` | system information view (press again or `Esc` to go back) |
 | `b` | battery view (press again or `Esc` to go back) |
@@ -378,7 +398,7 @@ the first that applies:
 4. Otherwise warm 75 °C, hot 90 °C.
 
 Sensor files stay open and are re-read with `pread()`. Per-core sensors are
-read only while the `t` details are visible, or when there is no package
+read only while the `T` details are visible, or when there is no package
 sensor. If the driver goes away (for example a module reload), dcmon
 rescans after at most 30 s.
 
@@ -660,7 +680,7 @@ Linux driver uses a different path, so measure it with
 If you don't need the GPU, run `--no-gpu`. The library is then not loaded
 at all. The `g` key only stops the queries; the library stays loaded.
 
-**Executable:** 108,680 bytes stripped (text 96,113, data 4,876); 1.1 was
+**Executable:** 116,888 bytes stripped; 1.2 was 108,680, 1.1
 100,480 and 1.0 67,712 bytes. Most of the growth since 1.0 is the system
 information and battery views, the snapshot output, the configuration file
 parser and the themes. The only
@@ -707,7 +727,8 @@ src/diskio.c        /proc/diskstats: whole-disk read/write rates and busy time
 src/battery.c       /sys/class/power_supply: batteries and AC adapters
 src/sysinfo.c       static machine facts; rows of the info and battery views
 src/report.c        --once (plain text), --json and --stream output
-src/theme.c         colour themes and their escape sequences
+src/theme.c         colours of dcmon in each theme and their escape sequences
+src/dckit.h         themes and settings common to the dc programs (a copy)
 src/alert.c         threshold alerts
 src/temperature.c   hwmon / thermal-zone discovery and reading
 src/gpu.c           NVIDIA via NVML (dlopen), AMD via amdgpu sysfs

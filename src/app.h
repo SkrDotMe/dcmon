@@ -37,6 +37,8 @@ typedef struct app {
     int       scroll, scroll_max;
     int       color_mode; /* CM_* (theme.h) */
     int       theme;      /* index into the theme table               */
+    int       picking;    /* a theme is being chosen                  */
+    int       theme_was;  /* the one before that                      */
     int       utf8;
     int       paused;     /* sampling stopped, screen frozen          */
     int       blink;      /* alert highlight phase, flips every frame */

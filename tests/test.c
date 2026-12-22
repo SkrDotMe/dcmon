@@ -22,6 +22,7 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include "dckit.h"
 #include "alert.h"
 #include "app.h"
 #include "renderer.h"
@@ -1131,37 +1132,6 @@ static void test_config(void)
     CHECK(cfgfile(&c, err, "theme = sepia\n", NULL) == -1 && strstr(err, "config:1:"));
     CHECK(cfgfile(&c, err, "stream\n", NULL) == -1); /* command line only */
 
-    /* saving one setting keeps everything else */
-    static char cb[4096];
-    char sp[600];
-    snprintf(sp, sizeof sp, "%s/new/sub/config", g_tmp);
-    CHECK(cli_config_save(sp, "theme", "nord", err, sizeof err) == 0);
-    CHECK(read_path(sp, cb, sizeof cb) > 0);
-    CHECK_STR(cb, "theme = nord\n");
-    fx_write("/save1", "# theme = old\ninterval = 500\ntheme = gruvbox\nno-gpu");
-    snprintf(sp, sizeof sp, "%s/save1", g_tmp);
-    chmod(sp, 0600);
-    CHECK(cli_config_save(sp, "theme", "mono", err, sizeof err) == 0);
-    read_path(sp, cb, sizeof cb);
-    CHECK_STR(cb, "# theme = old\ninterval = 500\ntheme = mono\nno-gpu");
-    struct stat st;
-    CHECK(stat(sp, &st) == 0 && (st.st_mode & 0777) == 0600);
-    fx_write("/save2", "interval = 500");
-    snprintf(sp, sizeof sp, "%s/save2", g_tmp);
-    CHECK(cli_config_save(sp, "theme", "light", err, sizeof err) == 0);
-    read_path(sp, cb, sizeof cb);
-    CHECK_STR(cb, "interval = 500\ntheme = light\n");
-    fx_write("/save3", "interval = 500\r\n--theme=nord\r\n");
-    snprintf(sp, sizeof sp, "%s/save3", g_tmp);
-    CHECK(cli_config_save(sp, "theme", "dracula", err, sizeof err) == 0);
-    read_path(sp, cb, sizeof cb);
-    CHECK_STR(cb, "interval = 500\r\ntheme = dracula\r\n");
-    char *av[] = {"dcmon", NULL};
-    cli_parse(1, av, &c, err, sizeof err);
-    CHECK(cli_config(&c, sp, err, sizeof err) == 0 && c.theme == theme_find("dracula"));
-    snprintf(sp, sizeof sp, "%s/save2/x", g_tmp); /* parent is a file */
-    CHECK(cli_config_save(sp, "theme", "nord", err, sizeof err) == -1 && strstr(err, "save2"));
-
     /* explicit file must exist; the default one may be missing */
     char p[600];
     snprintf(p, sizeof p, "%s/nope", g_tmp);
@@ -1175,10 +1145,22 @@ static void test_config(void)
     char *argv[] = {"dcmon", NULL};
     cli_parse(1, argv, &c, err, sizeof err);
     CHECK(cli_config(&c, NULL, err, sizeof err) == 0 && c.interval_ms == 3000);
-    CHECK(cli_config_save(NULL, "theme", "gruvbox", err, sizeof err) == 0); /* default file */
+    fx_write("/dcmon/config", "interval = 3000\ntheme = gruvbox\n");
     cli_parse(1, argv, &c, err, sizeof err);
     CHECK(cli_config(&c, NULL, err, sizeof err) == 0 && c.interval_ms == 3000 &&
           c.theme == theme_find("gruvbox"));
+
+    /* the shared settings fill in only what was not said */
+    struct dk_config sh = {1, theme_find("ember"), 0, 8, 1, 1};
+    cli_shared(&c, &sh);
+    CHECK(c.theme == theme_find("gruvbox") && c.background == 0 && c.color == 8 && c.ascii);
+    cli_parse(1, argv, &c, err, sizeof err);
+    cli_shared(&c, &sh);
+    CHECK(c.theme == theme_find("ember"));
+    char *argt[] = {"dcmon", "--theme", "nord", "--no-colors", NULL};
+    cli_parse(4, argt, &c, err, sizeof err);
+    cli_shared(&c, &sh);
+    CHECK(c.theme == theme_find("nord") && c.color == -1);
     unsetenv("XDG_CONFIG_HOME");
     setenv("HOME", "/nonexistent-home", 1);
     cli_config_path(p, sizeof p);
@@ -1250,7 +1232,7 @@ static void test_cli(void)
     CHECK(parse(&c, err, NULL) == CLI_RUN && c.theme == -1 && c.alert == -1 && !c.stream && !c.count);
     CHECK(parse(&c, err, "--theme", "nord", NULL) == CLI_RUN && c.theme == theme_find("nord"));
     CHECK(parse(&c, err, "--theme=light", NULL) == CLI_RUN && c.theme == theme_find("light"));
-    CHECK(parse(&c, err, "--theme", "neon", NULL) == CLI_ERROR && strstr(err, "available: default, nord"));
+    CHECK(parse(&c, err, "--theme", "sepia", NULL) == CLI_ERROR && strstr(err, "--help"));
     CHECK(parse(&c, err, "--alert", "off", NULL) == CLI_RUN && c.alert == AL_OFF);
     CHECK(parse(&c, err, "--alert", "both", NULL) == CLI_RUN && c.alert == AL_BOTH);
     CHECK(parse(&c, err, "--alert", "loud", NULL) == CLI_ERROR && strstr(err, "--alert"));
@@ -1601,7 +1583,7 @@ static void test_render(void)
             size_t n = capture(a);
             int painted = 0;
             CHECK(verify_rows(g_out, n, 100, 30, &painted) == 0 && painted == 30);
-            CHECK(m != CM_TRUE || strstr(g_out, "38;2;") != NULL);
+            CHECK(m != CM_TRUE || t == theme_find("terminal") || strstr(g_out, "38;2;") != NULL);
             CHECK(capture(a) == 0);
         }
     a->theme = 0;
@@ -1721,12 +1703,13 @@ static void test_long_run(void)
 
 static void test_theme(void)
 {
-    CHECK(theme_count() == 7);
+    CHECK(theme_count() == 22);
     CHECK(theme_find("default") == 0 && theme_find("nord") > 0);
-    CHECK(theme_find("Nord") == -1 && theme_find("") == -1);
+    CHECK(theme_find("Nord") == theme_find("nord") && theme_find("") == -1);
     CHECK_STR(theme_name(theme_find("gruvbox")), "gruvbox");
     CHECK_STR(theme_name(99), "default");
-    CHECK(strstr(theme_names(), "dracula, solarized, mono, light") != NULL);
+    for (int t = 0; t < theme_count(); t++)
+        CHECK(strstr(cli_usage(), theme_name(t)) != NULL);
 
     /* the default theme keeps the 256-colour indices of version 1.1 */
     static const struct { int slot; const char *sgr; } def256[] = {
@@ -1742,7 +1725,14 @@ static void test_theme(void)
     CHECK_STR(theme_sgr(0, CM_16, C_HOT), "\x1b[0;1;31m");
     CHECK_STR(theme_sgr(0, CM_16, C_GPU), "\x1b[0;91m");
     CHECK_STR(theme_sgr(0, CM_TRUE, C_TEXT), "\x1b[0;38;2;208;208;208m");
+    /* the background of the theme, unless the user wants that of the terminal */
+    CHECK_STR(theme_sgr(theme_find("nord"), CM_TRUE, C_CPU_B), "\x1b[0;48;2;46;52;64;1;38;2;136;192;208m");
+    CHECK_STR(theme_sgr(theme_find("nord"), CM_TRUE, C_RESET), "\x1b[0;48;2;46;52;64m");
+    CHECK_STR(theme_sgr(theme_find("nord"), CM_16, C_RESET), "\x1b[0m");
+    theme_paint(0);
     CHECK_STR(theme_sgr(theme_find("nord"), CM_TRUE, C_CPU_B), "\x1b[0;1;38;2;136;192;208m");
+    theme_paint(1);
+    CHECK_STR(theme_sgr(theme_find("terminal"), CM_TRUE, C_CPU), "\x1b[0;36m");
     CHECK_STR(theme_sgr(theme_find("light"), CM_16, C_TEXT), "\x1b[0;39m");
     CHECK_STR(theme_sgr(theme_find("mono"), CM_16, C_CPU), "\x1b[0;37m");
     CHECK_STR(theme_sgr(0, CM_NONE, C_TEXT), "");
@@ -1760,13 +1750,13 @@ static void test_theme(void)
                     strspn(x + 2, "0123456789;") != n - 3)
                     bad++;
                 const char *e = strstr(x, "38;5;");
-                if (m == CM_256 && c != C_RESET && (!e || atoi(e + 5) < 16 || atoi(e + 5) > 255))
+                if (m == CM_256 && t != theme_find("terminal") && c != C_RESET && (!e || atoi(e + 5) < 16 || atoi(e + 5) > 255))
                     bad++;
             }
     CHECK(bad == 0);
     /* themes really differ */
-    char first[48];
-    snprintf(first, sizeof first, "%s", theme_sgr(1, CM_TRUE, C_CPU)); /* shared buffer */
+    char first[64];
+    snprintf(first, sizeof first, "%s", theme_sgr(3, CM_TRUE, C_CPU)); /* shared buffer */
     CHECK(strcmp(first, theme_sgr(2, CM_TRUE, C_CPU)) != 0);
 
     /* colours that carry meaning stay apart in every theme and mode that
@@ -1784,7 +1774,7 @@ static void test_theme(void)
             for (size_t k = 0; k < sizeof pairs / sizeof pairs[0]; k++) {
                 if (t == theme_find("mono") && k >= 3 && k <= 6)
                     continue;
-                char x[48];
+                char x[64];
                 snprintf(x, sizeof x, "%s", theme_sgr(t, m, pairs[k][0]));
                 const char *y = theme_sgr(t, m, pairs[k][1]);
                 /* compare the colour only, not the bold attribute */
@@ -1916,6 +1906,8 @@ static void test_alert(void)
 
 /* ---- the real binary in a pseudo terminal ---------------------------------- */
 
+static int g_config; /* let the binary read its configuration files */
+
 static int run_in_pty(const char *bin, const char *keys, int sig, struct termios *before,
                       struct termios *after, char *out, size_t outcap, char *const extra[])
 {
@@ -1943,7 +1935,7 @@ static int run_in_pty(const char *bin, const char *keys, int sig, struct termios
         setenv("ASAN_OPTIONS", "detect_leaks=1", 1);
         /* LSAN_OPTIONS (suppressions for NVIDIA's libraries) is inherited */
         char *argv[20] = {(char *)bin, "--duration", "20", "--no-config"};
-        int ac = extra && extra[0] && !strcmp(extra[0], "--config") ? 3 : 4;
+        int ac = g_config || (extra && extra[0] && !strcmp(extra[0], "--config")) ? 3 : 4;
         for (int i = 0; extra && extra[i] && ac < 19; i++)
             argv[ac++] = extra[i];
         argv[ac] = NULL;
@@ -2018,7 +2010,7 @@ static void test_terminal_restore(void)
         {"\x03", 0, "Ctrl-C"},
         {NULL, SIGTERM, "SIGTERM"},
         {NULL, SIGHUP, "SIGHUP"},
-        {"h+-rndctjk\x1b[A\x1b[Bq", 0, "all keys"},
+        {"h+-rndcTjk\x1b[A\x1b[B\x1bOPttj\x1b[A\x1b[Bk\x1bq", 0, "all keys"},
         {"ibbiigh\x1b" "b\x1b[6~\x1b[5~\x1bq", 0, "views"},
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
@@ -2033,6 +2025,13 @@ static void test_terminal_restore(void)
         CHECK(strstr(out, "Sanitizer") == NULL); /* ASan / LeakSanitizer report */
         CHECK(strstr(out, "runtime error") == NULL);
     }
+}
+
+static void test_theme_keys(void)
+{
+    fx_reset(); /* for its directory */
+    static char out[1 << 20];
+    struct termios before, after;
     /* pause: the top border says so and --duration still ends the run */
     char *exp[] = {"--duration", "4", NULL};
     int sp = run_in_pty(g_bin, "p", 0, &before, &after, out, sizeof out, exp);
@@ -2040,9 +2039,9 @@ static void test_terminal_restore(void)
     CHECK(strstr(out, "PAUSED") != NULL);
     CHECK(termios_same(&before, &after));
     /* themes: with --no-config the choice is not saved ... */
-    sp = run_in_pty(g_bin, "sS s", 0, &before, &after, out, sizeof out, exp);
+    sp = run_in_pty(g_bin, "tTtj\r", 0, &before, &after, out, sizeof out, exp);
     CHECK(sp >= 0 && WIFEXITED(sp) && WEXITSTATUS(sp) == 0);
-    CHECK(strstr(out, "theme nord (not saved: --no-config)") != NULL);
+    CHECK(strstr(out, "theme midnight, not saved: --no-config") != NULL);
     /* ... and with a configuration file it is written there */
     char cf[512], cb[512];
     snprintf(cf, sizeof cf, "%s/pty.conf", g_tmp);
@@ -2050,11 +2049,28 @@ static void test_terminal_restore(void)
     fputs("# my settings\ninterval = 500\n", f);
     fclose(f);
     char *exc[] = {"--config", cf, "--duration", "4", NULL};
-    sp = run_in_pty(g_bin, "ss", 0, &before, &after, out, sizeof out, exc);
+    sp = run_in_pty(g_bin, "tjj\r", 0, &before, &after, out, sizeof out, exc);
     CHECK(sp >= 0 && WIFEXITED(sp) && WEXITSTATUS(sp) == 0);
-    CHECK(strstr(out, "theme gruvbox, saved") != NULL);
+    CHECK(strstr(out, "theme nord, saved") != NULL);
     CHECK(read_path(cf, cb, sizeof cb) > 0);
-    CHECK_STR(cb, "# my settings\ninterval = 500\ntheme = gruvbox\n");
+    CHECK_STR(cb, "# my settings\ninterval = 500\ntheme = nord\n");
+    /* shared settings are used and changed; Esc brings the old theme back */
+    char sf[600];
+    snprintf(sf, sizeof sf, "%s/dc/config", g_tmp);
+    fx_write("/dcmon/config", "interval = 500\n");
+    fx_write("/dc/config", "mouse = no\ntheme = ember\n");
+    char *exs[] = {"--duration", "4", NULL};
+    setenv("XDG_CONFIG_HOME", g_tmp, 1);
+    g_config = 1;
+    run_in_pty(g_bin, "tjj\x1b", 0, &before, &after, out, sizeof out, exs);
+    CHECK(read_path(sf, cb, sizeof cb) > 0);
+    CHECK_STR(cb, "mouse = no\ntheme = ember\n");
+    run_in_pty(g_bin, "tj\r", 0, &before, &after, out, sizeof out, exs);
+    CHECK(strstr(out, "theme paper, saved for all dc programs") != NULL);
+    CHECK(read_path(sf, cb, sizeof cb) > 0);
+    CHECK_STR(cb, "mouse = no\ntheme = paper\n");
+    unlink(sf);
+    g_config = 0;
 
     /* --duration exits on its own; --stats prints a summary */
     char *ex[] = {"--interval", "100", "--duration", "2", "--stats", "--no-colors", NULL};
@@ -2200,11 +2216,28 @@ static void test_binary_cli(void)
 
 #define RUN(fn)                                       \
     do {                                              \
+        if (!wanted(#fn, argc, argv))                 \
+            break;                                    \
         int f0 = g_fail;                              \
         fn();                                         \
         printf("%-28s %s\n", #fn, g_fail == f0 ? "ok" : "FAILED"); \
         fflush(stdout);                               \
     } while (0)
+
+/* Tests to run can be named after the two files, and with - in front those to
+ * leave out, so that slow ones can run at the same time as the others. */
+static int wanted(const char *name, int argc, char **argv)
+{
+    int any = 0;
+    for (int i = 3; i < argc; i++) {
+        if (argv[i][0] == '-' && !strcmp(argv[i] + 1, name))
+            return 0;
+        if (!strcmp(argv[i], name))
+            return 1;
+        any |= argv[i][0] != '-';
+    }
+    return !any;
+}
 
 int main(int argc, char **argv)
 {
@@ -2236,6 +2269,7 @@ int main(int argc, char **argv)
     if (access(g_bin, X_OK) == 0) {
         RUN(test_binary_cli);
         RUN(test_terminal_restore);
+        RUN(test_theme_keys);
     } else {
         printf("skipping binary tests: %s not found\n", g_bin);
     }

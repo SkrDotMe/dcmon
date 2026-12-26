@@ -1156,7 +1156,9 @@ static void test_config(void)
     CHECK(c.theme == theme_find("gruvbox") && c.background == 0 && c.color == 8 && c.ascii);
     cli_parse(1, argv, &c, err, sizeof err);
     cli_shared(&c, &sh);
-    CHECK(c.theme == theme_find("ember"));
+    CHECK(c.theme == DK_SHARED); /* it is looked up when it is used */
+    fx_write("/dcmon/config", "theme = shared\n");
+    CHECK(cli_config(&c, NULL, err, sizeof err) == 0 && c.theme == DK_SHARED);
     char *argt[] = {"dcmon", "--theme", "nord", "--no-colors", NULL};
     cli_parse(4, argt, &c, err, sizeof err);
     cli_shared(&c, &sh);
@@ -2049,7 +2051,7 @@ static void test_theme_keys(void)
     fputs("# my settings\ninterval = 500\n", f);
     fclose(f);
     char *exc[] = {"--config", cf, "--duration", "4", NULL};
-    sp = run_in_pty(g_bin, "tjj\r", 0, &before, &after, out, sizeof out, exc);
+    sp = run_in_pty(g_bin, "tjjj\r", 0, &before, &after, out, sizeof out, exc);
     CHECK(sp >= 0 && WIFEXITED(sp) && WEXITSTATUS(sp) == 0);
     CHECK(strstr(out, "theme nord, saved") != NULL);
     CHECK(read_path(cf, cb, sizeof cb) > 0);
@@ -2062,13 +2064,13 @@ static void test_theme_keys(void)
     char *exs[] = {"--duration", "4", NULL};
     setenv("XDG_CONFIG_HOME", g_tmp, 1);
     g_config = 1;
-    run_in_pty(g_bin, "tjj\x1b", 0, &before, &after, out, sizeof out, exs);
+    run_in_pty(g_bin, "tjjj\x1b", 0, &before, &after, out, sizeof out, exs);
     CHECK(read_path(sf, cb, sizeof cb) > 0);
     CHECK_STR(cb, "mouse = no\ntheme = ember\n");
-    run_in_pty(g_bin, "tj\r", 0, &before, &after, out, sizeof out, exs);
-    CHECK(strstr(out, "theme paper, saved for all dc programs") != NULL);
+    run_in_pty(g_bin, "tjjs", 0, &before, &after, out, sizeof out, exs);
+    CHECK(strstr(out, "theme shared (midnight), saved for all dc programs") != NULL);
     CHECK(read_path(sf, cb, sizeof cb) > 0);
-    CHECK_STR(cb, "mouse = no\ntheme = paper\n");
+    CHECK_STR(cb, "mouse = no\ntheme = midnight\n");
     unlink(sf);
     g_config = 0;
 

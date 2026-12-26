@@ -100,44 +100,42 @@ static void set_msg(app_t *a, const char *s)
     a->msg_until = mono_ns() + MSG_NS;
 }
 
-/* The theme that was chosen is written to the settings shared by the dc
- * programs, or to the configuration file of dcmon if those are not in use. */
-static void keep_theme(app_t *a)
+static void show_theme(app_t *a, int pick)
 {
-    char m[80], how[64], path[512];
-    const char *name = theme_name(a->theme);
-    if (a->cfg.no_config)
-        snprintf(how, sizeof how, "not saved: --no-config");
-    else if (a->cfg.config) /* named by the user, so it goes there */
-        snprintf(how, sizeof how, dk_set(a->cfg.config, "theme", name) ? "not saved: %s" : "saved",
-                 strerror(errno));
-    else {
-        cli_config_path(path, sizeof path);
-        dk_save_theme(path, name, how, sizeof how);
-    }
-    snprintf(m, sizeof m, "theme %s, %s", name, how);
-    set_msg(a, m);
+    a->theme_pick = pick;
+    a->theme = dk_choice_theme(pick);
 }
 
-static void show_theme(app_t *a, int step)
+/* The theme that was chosen is written to the configuration file of dcmon, or
+ * for all to the settings shared by the dc programs. */
+static void keep_theme(app_t *a, int for_all)
 {
-    int n = theme_count();
-    a->theme = (a->theme + step + n) % n;
+    char m[160], how[64], path[512], name[80];
+    if (a->cfg.no_config) {
+        snprintf(how, sizeof how, "not saved: --no-config");
+    } else {
+        cli_config_path(path, sizeof path);
+        int now = dk_choice_save(a->cfg.config ? a->cfg.config : path, a->theme_pick, for_all, how, sizeof how);
+        if (now != DK_NO_THEME)
+            show_theme(a, now);
+    }
+    snprintf(m, sizeof m, "theme %s, %s", dk_choice_name(a->theme_pick, name, sizeof name), how);
+    set_msg(a, m);
 }
 
 /* A key while a theme is chosen: c, or for a sequence its last byte + 256. */
 static int pick_key(app_t *a, int c)
 {
     switch (c) {
-    case 't': case 'j': case ' ': case 'B' + 256: case 'C' + 256: show_theme(a, 1); break;
-    case 'T': case 'k': case 'A' + 256: case 'D' + 256: show_theme(a, -1); break;
-    case '\r': case '\n':
+    case 't': case 'j': case ' ': case 'B' + 256: case 'C' + 256: show_theme(a, dk_choice_next(a->theme_pick, 1)); break;
+    case 'T': case 'k': case 'A' + 256: case 'D' + 256: show_theme(a, dk_choice_next(a->theme_pick, -1)); break;
+    case '\r': case '\n': case 's':
         a->picking = 0;
-        keep_theme(a);
+        keep_theme(a, c == 's');
         break;
     case 0x1b: case 'q':
         a->picking = 0;
-        a->theme = a->theme_was;
+        show_theme(a, a->theme_was);
         break;
     default: break;
     }
@@ -174,7 +172,8 @@ static int handle_key(app_t *a, int c)
             break;
         }
         a->picking = 1;
-        a->theme_was = a->theme;
+        a->theme_was = a->theme_pick;
+        show_theme(a, a->theme_pick); /* the shared one may have changed */
         a->msg[0] = '\0';
         break;
     case '+': case '=': change_speed(a, 1); return K_SPEED;
@@ -422,7 +421,7 @@ int main(int argc, char **argv)
     a->temps_on = !cfg.no_temps;
     a->utf8 = !cfg.ascii && detect_utf8();
     a->color_mode = detect_colors(&cfg);
-    a->theme = cfg.theme >= 0 ? cfg.theme : 0;
+    show_theme(a, cfg.no_config && cfg.theme < 0 ? 0 : cfg.theme);
     theme_paint(cfg.background != 0);
     if (a->cfg.alert < 0)
         a->cfg.alert = AL_FLASH;

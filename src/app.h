@@ -37,6 +37,7 @@ typedef struct app {
     int       scroll, scroll_max;
     int       color_mode; /* CM_* (theme.h) */
     int       theme;      /* index into the theme table               */
+    int       theme_pick; /* what is chosen: a theme or DK_SHARED     */
     int       picking;    /* a theme is being chosen                  */
     int       theme_was;  /* the one before that                      */
     int       utf8;

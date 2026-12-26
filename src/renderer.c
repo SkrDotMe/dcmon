@@ -14,6 +14,7 @@
 
 #include "alert.h"
 #include "terminal.h"
+#include "dckit.h"
 #include "theme.h"
 #include "util.h"
 
@@ -1135,8 +1136,11 @@ static void draw_top(const app_t *a, int W, int split)
         snprintf(up, sizeof up, "%llum", (unsigned long long)(u / 60));
     static const char *const vname[] = {"", "help", "system info", "battery"};
     if (a->picking) {
-        snprintf(r, sizeof r, W >= 80 ? " theme %s %d/%d  arrows: next  Enter: keep  Esc: cancel "
-                                      : " theme %s %d/%d ", theme_name(a->theme), a->theme + 1, theme_count());
+        char name[80];
+        snprintf(r, sizeof r, W < 80 ? " theme %s %d/%d " : a->theme_pick < 0 ?
+                 " theme %s %d/%d  arrows: next  Enter: keep  Esc: cancel " :
+                 " theme %s %d/%d  arrows: next  Enter: only here  s: for all  Esc: cancel ",
+                 dk_choice_name(a->theme_pick, name, sizeof name), a->theme_pick + 2, dk_theme_count() + 1);
         rc = C_BOLD;
     } else if (a->msg[0]) {
         snprintf(r, sizeof r, " %s ", a->msg);

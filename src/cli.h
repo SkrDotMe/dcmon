@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define DCMON_VERSION   "1.2.0"
+#define DCMON_VERSION   "1.3.0"
 #define CLI_MAX_MOUNTS  16
 #define CLI_MIN_IV_MS   100
 #define CLI_MAX_IV_MS   60000
@@ -18,7 +18,7 @@ typedef struct {
     int         all_mounts, no_colors, no_temps, no_gpu, ascii, stats;
     int         once, json, no_config, stream;
     unsigned    count;               /* --count: stream lines, 0 = endless */
-    int         theme;               /* theme index, -1 = default        */
+    int         theme;               /* a theme or DK_SHARED             */
     int         background;          /* shared: 0 = terminal's, -1 = theme's */
     int         color;               /* shared: 0, 4, 8, 24 bits, -1 = detect */
     int         alert;               /* AL_* (alert.h), -1 = default     */

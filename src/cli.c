@@ -65,7 +65,7 @@ const char *cli_usage(void)
            "      --temp-warn C        warm threshold in degrees Celsius (default: from sensor)\n"
            "      --temp-hot C         hot threshold in degrees Celsius (default: from sensor)\n"
            "      --ascii              ASCII-only drawing (auto when the locale is not UTF-8)\n"
-           "      --theme NAME         color theme: default, midnight, nord, gruvbox, dracula,\n"
+           "      --theme NAME         color theme: shared, default, midnight, nord, gruvbox, dracula,\n"
            "                           solarized, ember, paper, snow, green, amber, contrast,\n"
            "                           colorblind, mono, terminal, aurora, forest, candy, lagoon,\n"
            "                           neon, fjord, harvest, tokyo-night, catppuccin, rose-pine,\n"
@@ -176,8 +176,8 @@ static int apply(config_t *c, int id, int argk, const char *val, const char *sho
     case O_GPUSEC:   c->ui_gpu = b; break;
     case O_STREAM:   c->stream = 1; break;
     case O_THEME:
-        c->theme = theme_find(val);
-        if (c->theme < 0)
+        c->theme = dk_choice_find(val);
+        if (c->theme == DK_NO_THEME)
             FAIL("unknown theme '%.40s' (dcmon --help lists them)", val);
         break;
     case O_ALERT: {
@@ -449,8 +449,6 @@ int cli_config(config_t *c, const char *path, char *err, size_t errcap)
 
 void cli_shared(config_t *c, const struct dk_config *shared)
 {
-    if (!SET(c, O_THEME) && shared->theme >= 0)
-        c->theme = shared->theme;
     if (!SET(c, O_ASCII) && shared->ascii >= 0)
         c->ascii = shared->ascii;
     c->background = shared->background;

@@ -111,9 +111,8 @@ gpu-section = on
 * `--config FILE` reads another file, which must exist. `--no-config`
   ignores the file.
 * **Saving:** `Enter` in the theme choice (`t`) writes `theme = NAME` to this file
-  (the default file, or the `--config` file), or to the
-  [shared settings](#settings-shared-by-the-dc-programs) if you use them and this
-  file has no theme. Only that line changes; it is added when missing, and the
+  (the default file, or the `--config` file), and `shared` removes the line. `s` writes
+  the theme to the [shared settings](#settings-shared-by-the-dc-programs). Only that line changes; it is added when missing, and the
   file and its directory are created when needed. The file is replaced
   atomically and keeps its permissions. With `--no-config` nothing is written.
   A `--theme` on the command line still wins at the next start.
@@ -177,8 +176,14 @@ dcmon --stream --count 60 --no-gpu | jq -s 'map(.cpu.usage_pct) | max'
 |---|---|
 | ![dcmon with the nord theme](docs/nord.png) | ![dcmon with the gruvbox theme](docs/gruvbox.png) |
 
-Press `t` and go through them with the arrow keys. `Enter` keeps the one on the
-screen, `Esc` brings the old one back.
+Press `t` and go through them with the arrow keys:
+
+- `shared` is the first one, and what dcmon uses if you choose nothing: the theme that
+  the dc programs have in common, or `default` if there is none.
+- `Enter` keeps the one on the screen for dcmon only, in the configuration file.
+- `s` makes it the shared theme of all dc programs.
+- `Esc` brings the old one back.
+
 `--theme NAME` or `theme = NAME` selects one at start-up.
 
 The well-known themes use the official colours of their palettes, given twice: as RGB
@@ -199,8 +204,8 @@ differ for `mono` and the light ones.
 
 ### Settings shared by the dc programs
 
-This is optional. If you make the file `~/.config/dc/config`, all dc programs that
-know it take their theme from there, and `t` in one of them changes it for all:
+This is optional. All dc programs that know the file `~/.config/dc/config` take their
+theme from there. `s` in the choice of themes makes it, or you can write it yourself:
 
 ```ini
 theme = nord

@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define DCMON_VERSION   "1.3.0"
+#define DCMON_VERSION   "1.4.0"
 #define CLI_MAX_MOUNTS  16
 #define CLI_MIN_IV_MS   100
 #define CLI_MAX_IV_MS   60000

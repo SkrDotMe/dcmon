@@ -491,6 +491,11 @@ int main(int argc, char **argv)
             a->msg[0] = '\0';
             dirty = 1;
         }
+        int shares = a->theme_pick == DK_SHARED && !a->picking;
+        if (shares && dk_changed()) { /* another dc program has saved a theme for all */
+            show_theme(a, DK_SHARED);
+            dirty = 1;
+        }
         if (a->paused)
             goto idle;
         if (now + SLACK_NS >= t_fast) {
@@ -553,6 +558,7 @@ int main(int argc, char **argv)
             if (t_mi < dl) dl = t_mi;
         }
         if (a->msg[0] && a->msg_until < dl) dl = a->msg_until;
+        if (shares && now + 500 * NS_PER_MS < dl) dl = now + 500 * NS_PER_MS;
         if (dl != armed) {
             struct itimerspec its;
             memset(&its, 0, sizeof its);

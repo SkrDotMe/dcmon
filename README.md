@@ -184,6 +184,8 @@ Press `t` and go through them with the arrow keys:
 - `s` makes it the shared theme of all dc programs.
 - `Esc` brings the old one back.
 
+A new shared theme that is saved in another dc program is taken at once.
+
 `--theme NAME` or `theme = NAME` selects one at start-up.
 
 The well-known themes use the official colours of their palettes, given twice: as RGB
